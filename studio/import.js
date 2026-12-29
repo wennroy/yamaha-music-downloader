@@ -86,7 +86,7 @@ function synthesize(data){
     end:duration,lead:0,imported:true,variable,num,den,tempo};
 }
 const originalDetails=document.querySelector('.details').innerHTML;
-let lastVersion=2,loadNumber=0;
+let lastVersion=version,loadNumber=0;
 function switchScene(data,name){
   pause();
   if(!track.imported)lastVersion=version;

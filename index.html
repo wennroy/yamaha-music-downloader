@@ -18,7 +18,7 @@
     <div class="menuAnchor">
       <button id="downloads" aria-haspopup="true" aria-expanded="false"><i data-icon="download"></i>下载<span>文件</span><i data-icon="down"></i></button>
       <section id="menu" class="pop" hidden>
-        <div class="menuTitle" id="menuTitle">V2 · 节奏微调</div>
+        <div class="menuTitle" id="menuTitle">V4_1 无进拍 · 清晰指弹</div>
         <a download id="mid"><i data-icon="midi"></i>MIDI <small>编辑用</small></a>
         <a download id="wav"><i data-icon="wave"></i>WAV <small>24 bit · 48 kHz</small></a>
         <a download id="mp3"><i data-icon="music"></i>MP3 <small>320 kbps</small></a>
@@ -31,13 +31,14 @@
     <canvas id="art" width="300" height="300" aria-hidden="true"></canvas>
     <div class="track">
       <h1>Electric Bass</h1>
-      <div class="details"><span>Yamaha P-125</span><b></b><span>135 BPM</span><b></b><span>4/4</span><b></b><span id="noteCount">799 个音符</span></div>
+      <div class="details"><span>Yamaha P-125</span><b></b><span>135 BPM</span><b></b><span>4/4</span><b></b><span id="noteCount">794 个音符</span></div>
     </div>
     <button id="return" hidden><i data-icon="back"></i>返回版本对比</button>
     <div class="switch" role="group" aria-label="试听版本">
       <button data-v="0" aria-pressed="false" title="切换到原始节奏（1）"><em>V1</em>原始节奏</button>
       <button data-v="1" aria-pressed="false" title="切换到节奏微调（2）"><em>V2</em>节奏微调</button>
-      <button data-v="2" aria-pressed="true" title="第 8 小节已去掉多弹的 C2（4）"><em>V4</em>修订版</button>
+      <button data-v="2" aria-pressed="false" title="第 8 小节已去掉多弹的 C2（4）"><em>V4</em>修订版</button>
+      <button data-v="3" aria-pressed="true" title="从 V4 的第 3 小节开始（5）"><em>V4_1</em>无进拍</button>
     </div>
   </div>
   <section class="desk" aria-label="MIDI 试听工作台">
@@ -47,7 +48,7 @@
         <button id="play" aria-label="播放" title="播放或暂停（空格）"><i data-icon="play"></i></button>
         <button id="loop" class="ico" aria-pressed="false" title="循环播放选段或全曲（L）" aria-label="循环"><i data-icon="loop"></i></button>
       </div>
-      <div class="clock"><span id="current">00:01<small>.778</small></span><span class="slash">/</span><span id="total">03:51</span></div>
+      <div class="clock"><span id="current">00:00<small>.000</small></span><span class="slash">/</span><span id="total">03:45</span></div>
       <div id="tones" role="group" aria-label="贝斯音色">
         <span>音色</span>
         <button data-tone="0" aria-pressed="false" title="原来的 Upright Jazz Bass（Z）">原声立式</button>
@@ -107,6 +108,7 @@
 <script src="studio/electric.js"></script>
 <script src="studio/originalPeaks.js"></script>
 <script src="studio/revision.js"></script>
+<script src="studio/trimmed.js"></script>
 <div id="dropZone" hidden><i data-icon="midi"></i>放开以载入 MIDI</div>
 <script src="studio/midi-parser.js"></script>
 <script src="studio/app.js"></script>

@@ -51,10 +51,14 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), pad=n=>String(n).padStart(2,'0')
 const stamp=s=>pad(Math.floor(Math.max(s,0)/60))+':'+pad(Math.floor(Math.max(s,0))%60);
 const precise=s=>{const ms=Math.max(0,Math.round(s*1000));return stamp(ms/1000)+'.'+String(ms%1000).padStart(3,'0')};
 let beat=60/135, bar=beat*4, step=beat/2, meter=4;
-const takeNames=['V1 原始节奏','V2 节奏微调','V4 修订版'];
-const takes=[...music.notes,revision.notes].map((notes,v)=>{
-  const lead=notes[0][0],length=v===2?revision.length:music.durations[v];
-  return {lead,notes:notes.map(([a,b,n,vel,k])=>({a:a-lead,b:b-lead,n,vel,k})),length,end:length-lead,peaks:v===2?revision.peaks[0]:music.peaks[v]};
+const takeNames=['V1 原始节奏','V2 节奏微调','V4 修订版','V4_1 无进拍'];
+const takes=[...music.notes,revision.notes,trimmed.notes].map((notes,v)=>{
+  const edit=[null,null,revision,trimmed][v];
+  // V4_1 starts on the bar line. Keep the first note's 14 ms offset.
+  const skip=edit===trimmed?2*bar:0,lead=skip?0:notes[0][0];
+  const length=edit?edit.length:music.durations[v];
+  return {lead,skip,notes:notes.map(([a,b,n,vel,k])=>({a:a-lead,b:b-lead,n,vel,k})),
+    length,end:length-lead,peaks:edit?edit.peaks[0]:music.peaks[v],tonePeaks:edit?.peaks};
 });
 const narrow=()=>innerWidth<=760;
 const defaultBars=()=>narrow()?6:16;
@@ -65,11 +69,11 @@ const timbres=[
 ];
 // Each row maps the upright, warm and defined sounds to their audio assets.
 // Asset 2 is unused. Imported tracks use their own buffer.
-const renderIDs=[[0,5,6],[1,3,4],[7,8,9]];
+const renderIDs=[[0,5,6],[1,3,4],[7,8,9],[10,11,12]];
 let tone=2,toneRequest=0;
 function peaksForTrack(){
   if(track.imported||!tone)return track.peaks;
-  if(version===2)return revision.peaks[tone];
+  if(track.tonePeaks)return track.tonePeaks[tone];
   return (version?electricPeaks:originalElectricPeaks)[tone-1];
 }
 function voicesReady(){
@@ -93,7 +97,7 @@ async function selectTone(next){
   tone=next;update();draw();
   if(resume)play();else getAudio(version).catch(()=>{});
 }
-let version=2, track=takes[version],cursor=0, span=defaultBars()*bar, left=-bar;
+let version=3, track=takes[version],cursor=0, span=defaultBars()*bar, left=-track.lead;
 let selection=null,loop=false,snap=true,met=false,drag=null,follow=true;
 let volume=.8,prevVolume=.8;
 function limits(){
@@ -103,8 +107,9 @@ function limits(){
   if(track.imported||!snap||selection.some(t=>Math.abs(t/step-Math.round(t/step))>.0001))return selection;
   let pre=0;
   for(const t of selection){
-    const candidate=takes[0].notes.find(n=>n.k===Math.round(t/step));
-    if(candidate)pre=Math.max(pre,t-candidate.a+.005);
+    const original=t+track.skip;
+    const candidate=takes[0].notes.find(n=>n.k===Math.round(original/step));
+    if(candidate)pre=Math.max(pre,original-candidate.a+.005);
   }
   pre=Math.min(pre,selection[0]+track.lead,.08);
   return [selection[0]-pre,selection[1]-pre];
@@ -122,21 +127,30 @@ function zoom(length,anchor=cursor){
 function useTake(v){
   if(v===version||track.imported)return;
   const resume=playing||pending;
+  const atStart=!resume&&!selection&&cursor===0;
+  const delta=track.skip-takes[v].skip;
   pause(); version=v;track=takes[v];
-  cursor=clamp(cursor,-track.lead,track.end);
-  if(selection)selection=[Math.max(-track.lead,selection[0]),Math.min(track.end,selection[1])];
-  if(selection && selection[1]-selection[0]<.04)selection=null;
-  clampView(left);update();draw();
+  cursor=atStart?0:clamp(cursor+delta,-track.lead,track.end);
+  if(selection){
+    selection=[Math.max(-track.lead,selection[0]+delta),Math.min(track.end,selection[1]+delta)];
+    if(selection[1]-selection[0]<.04){selection=null;loop=false}
+  }
+  clampView(atStart?-track.lead:left+delta);update();draw();
   if(resume)play();
 }
 function update(){
-  all("#spots button span").forEach((el,i)=>el.textContent=passages[i].map(t=>stamp(t+track.lead+.0001)).join(" – "));
+  if(!track.imported)all('#spots button').forEach((el,i)=>{
+    const bounds=trackPassage(i);
+    el.querySelector('span').textContent=bounds.map(t=>stamp(t+track.lead+.0001)).join(" – ");
+    el.title='循环试听第 '+(Math.round(bounds[0]/bar)+1)+' 至 '+Math.round(bounds[1]/bar)+' 小节';
+    pressed(el,!!selection && loop && selection.every((v,j)=>Math.abs(v-bounds[j])<.001));
+  });
   all('[data-v]').forEach(el=>pressed(el,Number(el.dataset.v)===version));
   $('tones').hidden=!!track.imported;
   if(!track.imported){
     $('noteCount').textContent=track.notes.length+' 个音符';
-    const chosen=timbres[tone],folder=['v3/original-timing/','v3/','v4/'][version];
-    const prefix=tone?folder+chosen.file:['v1/Bass','v2/Bass-135','v4/Bass-135'][version];
+    const chosen=timbres[tone],folder=['v3/original-timing/','v3/','v4/','v4_1/'][version];
+    const prefix=tone?folder+chosen.file:['v1/Bass','v2/Bass-135','v4/Bass-135','v4_1/Bass-135'][version];
     $('mid').href=tone?folder+'Bass-Electric.mid':(version?prefix+'.mid':'v1/USERSONG00.MID');
     $('mid').querySelector('small').textContent=tone?'电贝斯':'原声贝斯';
     $('mp3').href=prefix+'.mp3';$('wav').href=prefix+'.wav';
@@ -151,11 +165,9 @@ function update(){
   pressed($('snap'),snap);pressed($('loop'),loop);pressed($('met'),met);
   setIcon('play',playing||pending?'pause':'play');
   $('play').setAttribute('aria-label',playing||pending?'暂停':'播放');
-  all('#spots button').forEach((el,i)=>pressed(el,!!selection && loop && selection.every((v,j)=>Math.abs(v-passages[i][j])<.001)));
 }
 
-// All transport positions are relative to the first performed note. Different
-// lengths of the quiet setup bar must never move the listener on A/B switches.
+// Transport positions are relative to bar one of the selected version.
 const assets=[], hooks=[];
 let ctx,bus,voice,atTime,atPos,playing=false,pending=false,token=0,clickTimer=0,clicks=[];
 window.loadLocal=(v,data)=>{
@@ -176,12 +188,14 @@ function getAudio(v,t=tone){
     }).then(raw=>new OfflineAudioContext(1,1,48000).decodeAudioData(raw))
     .then(buffer=>{
       const samples=buffer.getChannelData(0);
-      // Some MP3 decoders include encoder delay. Measure it at the first transient.
-      let i=Math.round((takes[v].lead-.08)*buffer.sampleRate);
+      // Gapless decoders already match the MIDI duration. A soft attack is
+      // part of the performance, so only compensate when extra samples exist.
+      const onset=takes[v].lead+takes[v].notes[0].a;
+      let i=Math.max(0,Math.round((onset-.08)*buffer.sampleRate));
       const stop=i+.17*buffer.sampleRate;
       while(i<stop && Math.abs(samples[i])<.004)i++;
-      const difference=i/buffer.sampleRate-takes[v].lead;
-      const delay=difference>.008 && difference<.07?difference:0;
+      const difference=i/buffer.sampleRate-onset;
+      const delay=buffer.duration-takes[v].length>.008 && difference>.008 && difference<.07?difference:0;
       // The local stems are dual mono. Cache one channel for instant switches.
       const mono=new AudioBuffer({numberOfChannels:1,length:buffer.length,sampleRate:buffer.sampleRate});
       mono.copyToChannel(samples,0);
@@ -603,11 +617,12 @@ for(const {a,b} of candidates.sort((a,b)=>b.score-a.score)){
   if(passages.length===3)break;
 }
 passages.sort((a,b)=>a[0]-b[0]);
-passages.forEach(([a,b])=>{
+function trackPassage(i){return passages[i].map(t=>t-track.skip)}
+passages.forEach((_,i)=>{
   const btn=document.createElement('button');
   btn.innerHTML='<i>'+icon('play')+'</i><span></span>';
-  btn.title='循环试听第 '+(Math.round(a/bar)+1)+' 至 '+Math.round(b/bar)+' 小节';
   btn.onclick=()=>{
+    const [a,b]=trackPassage(i);
     pause();selection=[a,b];cursor=a;loop=true;span=bar*(narrow()?4:6);clampView(a-(span-b+a)*.5);
     update();draw();play();
   };
@@ -619,9 +634,9 @@ function focusMode(){
 }
 function showHelp(method=false){
   $('dialogTitle').textContent=method?'节奏微调方法':'快捷键';
-  const keys=[['播放或暂停','Space'],['原始节奏 / 微调 / 修订','1 / 2 / 4'],['原声立式 / 温暖指弹 / 清晰指弹','Z / X / C'],['前后移动一拍','← / →'],['前后移动一小节','⇧ ← / ⇧ →'],['放大 / 缩小','+ / −'],['循环播放','L'],['节拍器','M'],['吸附到八分音符','S'],['专注模式','F'],['取消选区','Esc']];
+  const keys=[['播放或暂停','Space'],['原始节奏 / 微调 / 修订 / 无进拍','1 / 2 / 4 / 5'],['原声立式 / 温暖指弹 / 清晰指弹','Z / X / C'],['前后移动一拍','← / →'],['前后移动一小节','⇧ ← / ⇧ →'],['放大 / 缩小','+ / −'],['循环播放','L'],['节拍器','M'],['吸附到八分音符','S'],['专注模式','F'],['取消选区','Esc']];
   $('dialogContent').innerHTML=method?
-    '<p>从第一声贝斯开始计算，把 800 次起音与 135 BPM 下对应的八分音符拍点比较，取偏差绝对值的平均数。连续音符按前后顺序匹配，同时弹下的音保持同步。</p><p>V2 将起音向拍点移动约 65%，最大移动 72 毫秒。保留音高、力度和大部分音长。三段示例按两小节内的平均偏差选取。</p><p>原录音的 MIDI 速度标记为 120。V2 已按 135 BPM 重新换算，两个版本均有一个预备小节。切换时以第一声贝斯对齐。</p><p>V4 在微调版的基础上删去了第 8 小节多弹的一个 C2，其余音符和时间均保持不变。</p>':
+    '<p>从第一声贝斯开始计算，把 800 次起音与 135 BPM 下对应的八分音符拍点比较，取偏差绝对值的平均数。连续音符按前后顺序匹配，同时弹下的音保持同步。</p><p>V2 将起音向拍点移动约 65%，最大移动 72 毫秒。保留音高、力度和大部分音长。三段示例按两小节内的平均偏差选取。</p><p>原录音的 MIDI 速度标记为 120。V2 已按 135 BPM 重新换算，两个版本均有一个预备小节。切换时以第一声贝斯对齐。</p><p>V4 在微调版的基础上删去了第 8 小节多弹的一个 C2，其余音符和时间均保持不变。V4_1 从 V4 第 3 小节开始，没有预备小节。</p>':
     keys.map(([a,b])=>'<div class="shortcut"><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')+'<p>拖动波形亮框浏览全曲，拖动两侧缩放。在下方音符区拖选即可循环试听，拖动选区边缘调整范围。单击空白位置定位。</p><p>音色和节奏可以独立切换。WAV 和 MP3 保留当前声音。两款指弹 MIDI 使用同一电贝斯音色编号，实际声音由接收设备决定。</p>';
   $('dialog').showModal();
 }
@@ -653,7 +668,7 @@ document.addEventListener('keydown',e=>{
     const [a,b]=limits();relocate(clamp(position()+direction*(e.shiftKey?bar:beat),a,b-.01));
   };
   const shortcuts={' ':toggle,arrowleft:()=>stepBy(-1),arrowright:()=>stepBy(1),home:()=>$('home').click(),
-    '1':()=>useTake(0),'2':()=>useTake(1),'4':()=>useTake(2),z:()=>selectTone(0),x:()=>selectTone(1),c:()=>selectTone(2),'+':()=>$('in').click(),'=':()=>$('in').click(),'-':()=>$('out').click(),
+    '1':()=>useTake(0),'2':()=>useTake(1),'4':()=>useTake(2),'5':()=>useTake(3),z:()=>selectTone(0),x:()=>selectTone(1),c:()=>selectTone(2),'+':()=>$('in').click(),'=':()=>$('in').click(),'-':()=>$('out').click(),
     f:focusMode,l:()=>changeMode('loop'),m:()=>changeMode('met'),s:()=>$('snap').click(),'?':()=>showHelp()};
   if(shortcuts[key]){e.preventDefault();if(!e.repeat||key.startsWith('arrow'))shortcuts[key]()}
 });

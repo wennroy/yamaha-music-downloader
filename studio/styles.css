@@ -179,5 +179,6 @@ h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .focus:has(#tones:not([hidden])) #roll{height:max(230px,calc(100dvh - 338px))}
 }
 
-@media(max-width:960px){.switch button{padding-inline:8px;gap:5px;font-size:12px}}
-@media(max-width:420px){.switch button{padding-inline:4px;gap:4px;font-size:11px}}
+@media(max-width:1080px){.switch button{padding-inline:8px;gap:5px;font-size:12px}}
+@media(min-width:761px) and (max-width:900px){.intro{flex-wrap:wrap}.switch{width:100%}.switch button{flex:1}}
+@media(max-width:460px){.switch{display:grid;grid-template-columns:1fr 1fr}}
